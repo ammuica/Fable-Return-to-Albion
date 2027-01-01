@@ -20,6 +20,43 @@ public class UiAspectLockTests
 		AssertThat(float.IsInfinity(Engine_UiAspectLock.ParseAspect("unknown"))).IsTrue();
 	}
 
+	/// <summary>Desktop keeps what the settings say; a phone ignores them, since it cannot show or change them.</summary>
+	[TestCase]
+	public void ResolveAppliesTheLocksOnDesktopOnly()
+	{
+		(float hud, float menu) = Engine_UiAspectLock.Resolve("21:9", "16:9", mobileOs: false);
+		AssertThat(hud).IsEqualApprox(21f / 9f, 0.001f);
+		AssertThat(menu).IsEqualApprox(16f / 9f, 0.001f);
+
+		(hud, menu) = Engine_UiAspectLock.Resolve("21:9", "16:9", mobileOs: true);
+		AssertThat(float.IsPositiveInfinity(hud)).IsTrue();
+		AssertThat(float.IsPositiveInfinity(menu)).IsTrue();
+	}
+
+	/// <summary>
+	/// The default settings followed through to each screen on real phone sizes: a phone gets no smoke bars,
+	/// a loading picture that covers the screen and a full-width HUD, while a desktop window of the same
+	/// shape stays locked to 16:9.
+	/// </summary>
+	[TestCase(2280f, 1080f)]
+	[TestCase(2340f, 1080f)]
+	[TestCase(2244f, 1008f)]
+	public void DefaultLocksFillAPhoneAndFrameADesktopWindow(float width, float height)
+	{
+		var window = new Vector2(width, height);
+		string setting = Engine_UiAspectLock.DefaultLock;
+
+		(float hud, float menu) = Engine_UiAspectLock.Resolve(setting, setting, mobileOs: true);
+		AssertThat(Engine_UiAspectLock.MenuPillarboxFraction(window, menu)).IsEqual(0f);
+		AssertThat(Engine_UiLoadingArt.CoverForMenuAspect(window, menu)).IsEqual(Engine_UiLoadingArt.Cover(window));
+		AssertThat(Engine_HudLayout.HudExtent(window, hud)).IsEqual(Engine_HudLayout.CanvasExtent(window));
+
+		(hud, menu) = Engine_UiAspectLock.Resolve(setting, setting, mobileOs: false);
+		AssertThat(Engine_UiAspectLock.MenuPillarboxFraction(window, menu)).IsGreater(0.05f);
+		AssertThat(Engine_UiLoadingArt.CoverForMenuAspect(window, menu).Scale).IsEqualApprox(height / 720f, 0.001f);
+		AssertThat(Engine_HudLayout.HudExtent(window, hud).X).IsLess(Engine_HudLayout.CanvasExtent(window).X);
+	}
+
 	[TestCase]
 	public void MenuPillarboxFractionMatchesUltrawideLocks()
 	{

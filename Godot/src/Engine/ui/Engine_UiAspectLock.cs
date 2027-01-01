@@ -9,6 +9,7 @@ namespace Refii.Ui;
 /// Host-owned ultrawide aspect locks for the HUD (<c>hud_aspect_lock</c>) and full-screen menus/loading
 /// screens (<c>menu_aspect_lock</c>). Subscribes to <see cref="Engine_RefiiConfig.OnConfigChanged"/> so
 /// live CVar updates propagate in zero-allocation O(1) via <see cref="Generation"/>.
+/// Phones are wider than 16:9 too, but the locks are for desktop monitors: see <see cref="Resolve"/>.
 /// </summary>
 public static class Engine_UiAspectLock
 {
@@ -50,8 +51,19 @@ public static class Engine_UiAspectLock
 		{
 		}
 
-		Apply(ParseAspect(hud), ParseAspect(menu));
+		(float hudMax, float menuMax) = Resolve(hud, menu, Engine_Platform.IsMobileOs);
+		Apply(hudMax, menuMax);
 	}
+
+	/// <summary>
+	/// The maximum aspects the two settings ask for, or no limit at all on a mobile OS. The settings are
+	/// desktop-only, so a phone player could not turn off a 16:9 default that shrinks every menu and
+	/// loading screen and puts smoke at the sides of a small screen.
+	/// </summary>
+	internal static (float Hud, float Menu) Resolve(string? hud, string? menu, bool mobileOs) =>
+		mobileOs
+			? (float.PositiveInfinity, float.PositiveInfinity)
+			: (ParseAspect(hud), ParseAspect(menu));
 
 	/// <summary>Applies explicit maximum aspect ratios (used internally and by unit tests).</summary>
 	internal static void Apply(float hudMaxAspect, float menuMaxAspect)
