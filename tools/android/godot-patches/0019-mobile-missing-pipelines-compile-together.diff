@@ -1,0 +1,102 @@
+godot-patches/0019: the pipelines a draw list lacks are compiled together.
+
+Where the driver cannot take ubershaders (older Adreno compilers, such as a Galaxy S10e's), a draw waits for its own pipeline, and each later draw
+that lacks one waits in turn, so the worker threads compile one pipeline at a time. Now the first draw to wait asks for
+every pipeline the rest of its list lacks, and they compile on all the worker threads. A list that lacks none does no
+extra work: the lookup it always did finds each pipeline.
+
+diff --git a/servers/rendering/renderer_rd/forward_mobile/render_forward_mobile.cpp b/servers/rendering/renderer_rd/forward_mobile/render_forward_mobile.cpp
+index fd8a2ca..dd4b2b4 100644
+--- a/servers/rendering/renderer_rd/forward_mobile/render_forward_mobile.cpp
++++ b/servers/rendering/renderer_rd/forward_mobile/render_forward_mobile.cpp
+@@ -2524,10 +2524,15 @@ void RenderForwardMobile::_render_list_template(RenderingDevice::DrawListID p_dr
+ 	RD::DrawListID draw_list = p_draw_list;
+ 	RD::FramebufferFormatID framebuffer_format = p_framebuffer_Format;
+ 
++	// godot-patches/0019: whether the rest of this list has been asked for.
++	bool pipelines_requested = false;
++
+ 	//global scope bindings
+-	RD::get_singleton()->draw_list_bind_uniform_set(draw_list, render_base_uniform_set, SCENE_UNIFORM_SET);
+-	RD::get_singleton()->draw_list_bind_uniform_set(draw_list, p_params->render_pass_uniform_set, RENDER_PASS_UNIFORM_SET);
+-	RD::get_singleton()->draw_list_bind_uniform_set(draw_list, scene_shader.default_vec4_xform_uniform_set, TRANSFORMS_UNIFORM_SET);
++	if (!p_params->request_pipelines) {
++		RD::get_singleton()->draw_list_bind_uniform_set(draw_list, render_base_uniform_set, SCENE_UNIFORM_SET);
++		RD::get_singleton()->draw_list_bind_uniform_set(draw_list, p_params->render_pass_uniform_set, RENDER_PASS_UNIFORM_SET);
++		RD::get_singleton()->draw_list_bind_uniform_set(draw_list, scene_shader.default_vec4_xform_uniform_set, TRANSFORMS_UNIFORM_SET);
++	}
+ 
+ 	RID material_uniform_set;
+ 	RID prev_material_uniform_set;
+@@ -2722,7 +2727,24 @@ void RenderForwardMobile::_render_list_template(RenderingDevice::DrawListID p_dr
+ 
+ 			if (shader != prev_shader || pipeline_hash != prev_pipeline_hash) {
+ 				RSE::PipelineSource pipeline_source = pipeline_key.ubershader ? RSE::PIPELINE_SOURCE_DRAW : RSE::PIPELINE_SOURCE_SPECIALIZATION;
+-				pipeline_rd = shader->pipeline_hash_map.get_pipeline(pipeline_key, pipeline_hash, pipeline_key.ubershader == (ubershader_iterations - 1), pipeline_source);
++				if (p_params->request_pipelines) {
++					shader->pipeline_hash_map.compile_pipeline(pipeline_key, pipeline_hash, pipeline_source, true);
++					prev_shader = shader;
++					prev_pipeline_hash = pipeline_hash;
++					break;
++				}
++
++				// godot-patches/0019: without ubershaders this draw waits for its pipeline, and so would each later draw
++				// that lacks one, in turn. The first to wait asks for all of them, and the worker threads compile them together.
++				if (!disable_ubershaders || !shader->pipeline_hash_map.find_pipeline(pipeline_hash, pipeline_rd)) {
++					if (disable_ubershaders && !pipelines_requested) {
++						pipelines_requested = true;
++						p_params->request_pipelines = true;
++						_render_list_template<p_pass_mode>(draw_list, framebuffer_format, p_params, i, p_to_element);
++						p_params->request_pipelines = false;
++					}
++					pipeline_rd = shader->pipeline_hash_map.get_pipeline(pipeline_key, pipeline_hash, pipeline_key.ubershader == (ubershader_iterations - 1), pipeline_source);
++				}
+ 
+ 				if (pipeline_rd.is_valid()) {
+ 					pipeline_valid = true;
+@@ -2741,7 +2763,7 @@ void RenderForwardMobile::_render_list_template(RenderingDevice::DrawListID p_dr
+ 				}
+ 			} else {
+ 				// The same pipeline is bound already.
+-				pipeline_valid = true;
++				pipeline_valid = !p_params->request_pipelines;
+ 				break;
+ 			}
+ 		}
+diff --git a/servers/rendering/renderer_rd/forward_mobile/render_forward_mobile.h b/servers/rendering/renderer_rd/forward_mobile/render_forward_mobile.h
+index df07af4..4ca5509 100644
+--- a/servers/rendering/renderer_rd/forward_mobile/render_forward_mobile.h
++++ b/servers/rendering/renderer_rd/forward_mobile/render_forward_mobile.h
+@@ -143,6 +143,8 @@ private:
+ 		uint32_t subpass = 0;
+ 		// godot-patches/0017: rendering/renderer/cutout_depth_prepass_mobile for this list (0 = off).
+ 		uint32_t cutout_prepass = 0;
++		// godot-patches/0019: draw nothing, only ask for each pipeline the list still lacks.
++		bool request_pipelines = false;
+ 
+ 		RenderListParameters(GeometryInstanceSurfaceDataCache **p_elements, RenderElementInfo *p_element_info, int p_element_count, bool p_reverse_cull, PassMode p_pass_mode, RID p_render_pass_uniform_set, SceneShaderForwardMobile::ShaderSpecialization p_base_specialization, bool p_force_wireframe = false, const Vector2 &p_uv_offset = Vector2(), float p_lod_distance_multiplier = 0.0, float p_screen_mesh_lod_threshold = 0.0, uint32_t p_view_count = 1, uint32_t p_element_offset = 0) {
+ 			elements = p_elements;
+diff --git a/servers/rendering/renderer_rd/pipeline_hash_map_rd.h b/servers/rendering/renderer_rd/pipeline_hash_map_rd.h
+index 18a5ef6..689cbc3 100644
+--- a/servers/rendering/renderer_rd/pipeline_hash_map_rd.h
++++ b/servers/rendering/renderer_rd/pipeline_hash_map_rd.h
+@@ -175,6 +175,19 @@ public:
+ 		}
+ 	}
+ 
++	// godot-patches/0019: the pipeline if it is ready, without asking for it. False if it was never compiled or still is.
++	bool find_pipeline(uint32_t p_key_hash, RID &r_pipeline) {
++		RBMap<uint32_t, RID>::Element *e = hash_map.find(p_key_hash);
++		if (e == nullptr && _add_new_pipelines_to_map()) {
++			e = hash_map.find(p_key_hash);
++		}
++		if (e == nullptr) {
++			return false;
++		}
++		r_pipeline = e->value();
++		return true;
++	}
++
+ 	// Retrieve a pipeline. It'll return an empty pipeline if it's not available yet, but it'll be guaranteed to succeed if 'wait for compilation' is true and stall as necessary. Source is just an optional number to aid debugging.
+ 	RID get_pipeline(const Key &p_key, uint32_t p_key_hash, bool p_wait_for_compilation, RSE::PipelineSource p_source) {
+ 		RBMap<uint32_t, RID>::Element *e = hash_map.find(p_key_hash);

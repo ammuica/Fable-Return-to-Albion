@@ -38,7 +38,7 @@ co-op work, with the gaps listed at the end.
   `Custom`) in `Godot/src/launcher/settings/GraphicsPresets.cs` is shared across desktop and
   mobile builds and adapts to renderer and touch capabilities (`SettingMetadata.ActiveCapabilities`).
 - **Godot.** The desktop keeps the official 4.7.1 editor and binaries. The Android
-  templates carry seventeen engine patches (`tools/android/godot-patches/README.md`); the four
+  templates carry twenty engine patches (`tools/android/godot-patches/README.md`); the four
   C# binding races they fix (0004, 0005, 0007, 0008) are not Android-specific, only rarer on
   desktop.
 

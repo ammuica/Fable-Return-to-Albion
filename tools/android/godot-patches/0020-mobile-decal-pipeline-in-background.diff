@@ -1,0 +1,44 @@
+godot-patches/0020: the first decal to reach a surface does not hold up the frame.
+
+A decal gives every surface it touches a second pipeline (the `decals` specialization). Where the driver cannot take
+ubershaders, the frame waited for all of them: several seconds when the first blood mark of a fight lands. Now a surface
+that already has its pipeline without decals is drawn with it until the workers finish the other, so the mark shows a
+moment late instead.
+
+diff --git a/servers/rendering/renderer_rd/forward_mobile/render_forward_mobile.cpp b/servers/rendering/renderer_rd/forward_mobile/render_forward_mobile.cpp
+index dd4b2b4..08afd4e 100644
+--- a/servers/rendering/renderer_rd/forward_mobile/render_forward_mobile.cpp
++++ b/servers/rendering/renderer_rd/forward_mobile/render_forward_mobile.cpp
+@@ -2728,7 +2728,10 @@ void RenderForwardMobile::_render_list_template(RenderingDevice::DrawListID p_dr
+ 			if (shader != prev_shader || pipeline_hash != prev_pipeline_hash) {
+ 				RSE::PipelineSource pipeline_source = pipeline_key.ubershader ? RSE::PIPELINE_SOURCE_DRAW : RSE::PIPELINE_SOURCE_SPECIALIZATION;
+ 				if (p_params->request_pipelines) {
+-					shader->pipeline_hash_map.compile_pipeline(pipeline_key, pipeline_hash, pipeline_source, true);
++					// A surface that can do without its decals for now (godot-patches/0020) is left to its own draw.
++					if (!pipeline_specialization.decals) {
++						shader->pipeline_hash_map.compile_pipeline(pipeline_key, pipeline_hash, pipeline_source, true);
++					}
+ 					prev_shader = shader;
+ 					prev_pipeline_hash = pipeline_hash;
+ 					break;
+@@ -2737,6 +2740,20 @@ void RenderForwardMobile::_render_list_template(RenderingDevice::DrawListID p_dr
+ 				// godot-patches/0019: without ubershaders this draw waits for its pipeline, and so would each later draw
+ 				// that lacks one, in turn. The first to wait asks for all of them, and the worker threads compile them together.
+ 				if (!disable_ubershaders || !shader->pipeline_hash_map.find_pipeline(pipeline_hash, pipeline_rd)) {
++					if (disable_ubershaders && pipeline_specialization.decals) {
++						// godot-patches/0020: the first decal to reach a surface gives it a second pipeline. The surface keeps the
++						// one it has until the workers finish the other, so the decal shows a moment late and no frame waits.
++						SceneShaderForwardMobile::ShaderData::PipelineKey undecorated_key = pipeline_key;
++						undecorated_key.shader_specialization.decals = 0;
++						const uint32_t undecorated_hash = undecorated_key.hash();
++						if (shader->pipeline_hash_map.find_pipeline(undecorated_hash, pipeline_rd) && pipeline_rd.is_valid()) {
++							shader->pipeline_hash_map.compile_pipeline(pipeline_key, pipeline_hash, pipeline_source, false);
++							pipeline_valid = true;
++							prev_shader = shader;
++							prev_pipeline_hash = pipeline_hash;
++							break;
++						}
++					}
+ 					if (disable_ubershaders && !pipelines_requested) {
+ 						pipelines_requested = true;
+ 						p_params->request_pipelines = true;
