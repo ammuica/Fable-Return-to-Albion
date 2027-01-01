@@ -278,6 +278,9 @@ raised priority (`android_guest_prime_core`, default ON), and every other thread
 (`android_host_off_prime`), including threads the game thread creates, which would otherwise inherit
 its one-core placement. Fable 3 is not pinned.
 
+The hero's long coat is simulated on the phone's faster cores (`android_cloth_big_cores`, default ON). Android
+otherwise keeps that short burst of work on a little core while the frame waits for it.
+
 The low-memory tier (`android_low_ram_mode`) trades a little picture and waiting for memory: normal
 maps and large colour maps one size smaller where the GPU has no BC formats, the pause and Items menus
 built when first opened, and a bound on the hero's decoded texture sources. Material shortcuts stay on

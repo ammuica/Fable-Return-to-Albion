@@ -23,6 +23,18 @@ public sealed class ClothSolveGate : IThreadPoolWorkItem
     private int _waiters;
     private Exception? _error;
 
+    /// <summary>
+    /// Moves the calling worker onto faster cores before a <see cref="Heavy"/> step; true when it did. Set by a
+    /// platform whose scheduler would run the step on a slow core while the frame waits for it; null elsewhere.
+    /// </summary>
+    public static Func<bool>? EnterFastCores { get; set; }
+
+    /// <summary>Puts the worker back after an <see cref="EnterFastCores"/> that returned true.</summary>
+    public static Action? LeaveFastCores { get; set; }
+
+    /// <summary>Whether the step is long enough to be worth moving: a banner's is shorter than the move itself.</summary>
+    public bool Heavy { get; init; }
+
     /// <summary>Creates a work-stealing solve gate bound to <paramref name="solveAction"/>.</summary>
     public ClothSolveGate(Action solveAction)
     {
@@ -76,7 +88,19 @@ public sealed class ClothSolveGate : IThreadPoolWorkItem
             return false;
         }
 
-        RunClaimedStep(gen);
+        bool moved = Heavy && EnterFastCores?.Invoke() == true;
+        try
+        {
+            RunClaimedStep(gen);
+        }
+        finally
+        {
+            if (moved)
+            {
+                LeaveFastCores?.Invoke();
+            }
+        }
+
         return true;
     }
 
@@ -905,9 +929,30 @@ public partial class Engine_ClothBody : MeshInstance3D
 
         _jobDt = step ? subDt : 0.0f;
         _jobStepped = step;
-        (_solveGate ??= new ClothSolveGate(Solve)).Schedule();
+        (_solveGate ??= new ClothSolveGate(Solve) { Heavy = IsHeavy(VertexTotal()) }).Schedule();
         System.Threading.Interlocked.Increment(ref _stepped);
         System.Threading.Interlocked.Add(ref _mainTicks, System.Diagnostics.Stopwatch.GetTimestamp() - mainFrom);
+    }
+
+    /// <summary>
+    /// Points from which a body's step is <see cref="ClothSolveGate.Heavy"/>. The hero's long coat has 1,519;
+    /// banners, bunting and cobwebs have 50 to 260.
+    /// </summary>
+    public const int HeavyVertices = 512;
+
+    /// <summary>Whether a body of this many points takes long enough to step that the core it runs on matters.</summary>
+    public static bool IsHeavy(int vertices) => vertices >= HeavyVertices;
+
+    /// <summary>The points of every piece together, since one step covers them all.</summary>
+    private int VertexTotal()
+    {
+        int total = 0;
+        foreach (ClothInstance inst in _instances)
+        {
+            total += inst.PosCur.Length;
+        }
+
+        return total;
     }
 
     /// <summary>The whole step for every piece, on a worker: pure C# over this body's own arrays.</summary>

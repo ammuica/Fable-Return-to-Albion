@@ -119,6 +119,10 @@ public static partial class RuntimeCVarsGodot
             Capabilities: SettingCapabilities.AndroidOs,
             ApplyTiming: SettingApplyTiming.NextLaunch),
 
+        new(Refii.AndroidRuntime.AndroidClothPlacement.Key, DisplayCategory, RuntimeCVarType.Bool, "true",
+            "Android CPU: simulate the hero's long coat and other large cloth on the phone's faster cores, because the frame waits for it.",
+            Capabilities: SettingCapabilities.AndroidOs),
+
         new(Refii.AndroidRuntime.AndroidGuestPlacement.FollowCeilingKey, DisplayCategory, RuntimeCVarType.Bool, "false",
             "Android CPU: with android_guest_prime_core, keep moving the simulation thread to whichever cores currently allow the highest clock. "
             + "Takes effect at the next launch.",

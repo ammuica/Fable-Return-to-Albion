@@ -407,6 +407,7 @@ public class AndroidSeparationTests
 		"Godot/src/android/Android.targets",
 		"Godot/src/android/AndroidBundledMods.cs",
 		"Godot/src/android/AndroidCanvasLean.cs",
+		"Godot/src/android/AndroidClothPlacement.cs",
 		"Godot/src/android/AndroidCompileCache.cs",
 		"Godot/src/android/AndroidCopyRelief.cs",
 		"Godot/src/android/AndroidDiagnosticButtons.cs",

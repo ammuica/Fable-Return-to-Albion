@@ -132,6 +132,7 @@ public partial class AndroidPlatformHost : Node, IGamePlatformHost
 		Engine_MemoryTier.PlaceLoadCollectionThread = AndroidGuestPlacement.PlaceLoadCollectionThread;
 		_placement = AndroidGuestPlacement.Start(config);
 		_loadPlacement = AndroidLoadPlacement.Start(config, static () => GameWorld.WorldBuildHeld);
+		AndroidClothPlacement.Start(config);
 	}
 
 	public void AttachOverlays(GameWindow window)
