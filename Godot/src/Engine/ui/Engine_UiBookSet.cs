@@ -148,6 +148,49 @@ public sealed class Engine_UiBookSet
 		return false;
 	}
 
+	/// <summary>The page picked from the pause menu, until its book is built.</summary>
+	private readonly Engine_UiExpectedPage _expected = new();
+
+	/// <summary>
+	/// The player has picked <paramref name="screenId"/>, which the guest shows some frames from now: its
+	/// book is built on those frames (<see cref="BuildExpected"/>), so they share what was one long freeze.
+	/// </summary>
+	public void Expect(uint screenId)
+	{
+		if (Engine_UiTemplates.Screen(screenId) is { ChromeUnits.Count: > 0, Presentation.Length: > 0 } template)
+		{
+			_expected.Expect(screenId, template.Presentation);
+		}
+	}
+
+	/// <summary>
+	/// Builds one part of the page the player has picked, and nothing on any other frame. The book is set
+	/// aside as <see cref="PrebuildOne"/> sets its books aside, so the screen claims it where it would have
+	/// built its own.
+	/// </summary>
+	public void BuildExpected()
+	{
+		if (!_expected.IsPending || Host is not { } host)
+		{
+			return;
+		}
+
+		using (Refii.Core.Engine_FramePhases.Measure("ui.book.expected"))
+		{
+			_expected.Step(
+				hasBook: id => Book(id) is not null || _prebuilt.ContainsKey(id),
+				hasArt: host.HasPatternBook,
+				buildArt: name => host.PatternBookFor(name),
+				buildBook: (id, name) =>
+				{
+					if (Ensure(id, name) is { } made)
+					{
+						_prebuilt[id] = (made, name);
+					}
+				});
+		}
+	}
+
 	/// <summary>
 	/// Builds a FRONT-END screen's book before the guest asks for it, and keeps it hidden where
 	/// <see cref="DriveFrontEnd"/> will find it. True when there is nothing left to do (built, or

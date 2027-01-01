@@ -89,6 +89,21 @@ public static class Engine_PauseMenu
 	public const uint TabOptions = 8;
 
 	/// <summary>
+	/// The screen a tab opens, or null for a tab that opens none: known at the press, some frames before
+	/// the guest shows it, so its page can be built on those frames. Items and Weapons are one screen.
+	/// </summary>
+	public static uint? ScreenOf(uint tab) => tab switch
+	{
+		TabMap => 23,
+		TabAbilities => 14,
+		TabItems or TabWeapons => 15,
+		TabClothing => 16,
+		TabLogbook => 17,
+		TabOptions => 18,
+		_ => null,
+	};
+
+	/// <summary>
 	/// Builds the pause list from the TEMPLATE — `sub_8298DF98`'s spawn list as data: same names,
 	/// same event params on the Saving children, same tab ids, and the guest's own
 	/// SetInitiallySelectedItem(2). ONE record for both players: player two's rows stand under the

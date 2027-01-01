@@ -29,6 +29,10 @@ public static class Engine_UiElementBasis
 	private static readonly StringName ElementTypeMeta = "element_type";
 	private static readonly string TextType = BgfElementType.Text.ToString();
 
+	/// <summary>The metas this class writes, for a copy that asks for each by name (<see cref="Engine_UiNodeCopy"/>).</summary>
+	internal static System.ReadOnlySpan<StringName> Metas => AllMetas;
+	private static readonly StringName[] AllMetas = { BasisMeta, ScaleMeta, ChainMeta };
+
 	/// <summary>Whether a node is a text element's (the builder's <c>element_type</c> meta).</summary>
 	public static bool IsText(Node node) =>
 		node is MeshInstance3D && node.HasMeta(ElementTypeMeta) && node.GetMeta(ElementTypeMeta).AsString() == TextType;

@@ -6916,6 +6916,11 @@ public partial class GameUi : Node, IGameTitleUi
 
 			// What no screen took becomes the pad's (right click B, wheel D-pad steps).
 			Engine_UiPointer.HandLeftoversToPad();
+
+			// The page just picked from the pause menu, a part of it. Last, after the screens were drawn:
+			// the guest runs on while a part is built and can show the page in that time, and the screens
+			// drawn after it would then put the rest of the page on this same frame.
+			_books.BuildExpected();
 		}
 	}
 

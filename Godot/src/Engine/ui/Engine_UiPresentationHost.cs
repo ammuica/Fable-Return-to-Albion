@@ -1199,6 +1199,12 @@ public partial class Engine_UiPresentationHost : Node3D
 		return book;
 	}
 
+	/// <summary>
+	/// Whether a screen's pattern book is built already, so asking for it costs nothing: for a caller that
+	/// gives the build a frame of its own.
+	/// </summary>
+	public bool HasPatternBook(string name) => _templateTrees.ContainsKey(name);
+
 	/// <summary>Per presentation, the catalogue of its template tree — see <see cref="PatternBookFor"/>.</summary>
 	private readonly Engine_UiIdentityCache<string, Engine_UiTheme> _patternBooks =
 		new(StringComparer.OrdinalIgnoreCase);

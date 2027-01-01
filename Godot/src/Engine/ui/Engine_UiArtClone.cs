@@ -15,13 +15,14 @@ namespace Refii.Ui;
 /// loading screen asked 14,363 times, and their frames ran 240 ms to 1.3 s, about 13 s of the main
 /// thread in a 39 s load. A packed scene lists each property once, when it is packed; instantiating it
 /// sets them by name. So the second clone of a piece packs it, and every clone after is instantiated
-/// from that. The first clone is a plain <c>Duplicate()</c>: it lists each property once too, and most
-/// pieces (a book's chrome, built once per screen) are cloned once and need no packed scene kept for them.
+/// from that. The first clone is copied node by node (<see cref="Engine_UiNodeCopy"/>), with no such ask
+/// either: most pieces (a book's chrome, built once per screen) are cloned once and need no packed scene
+/// kept for them, and packing one costs more than the copy.
 ///
 /// The clone is the one <c>Duplicate()</c> gives: sub-resources shared (Art gives the clone its own
 /// materials after), metadata kept, every group kept (a packed scene keeps only persistent ones, so the
 /// rest are added back), and no owners, as the art's own nodes have none. Art whose nodes do have owners
-/// is duplicated as before.
+/// is never packed, as packing would have to change them.
 /// </remarks>
 public static class Engine_UiArtClone
 {
@@ -30,12 +31,12 @@ public static class Engine_UiArtClone
     /// <summary>Art cloned once already, so that its next clone packs it.</summary>
     private static readonly ConditionalWeakTable<Node3D, object> Seen = new();
 
-    /// <summary>A clone of <paramref name="source"/>: duplicated the first time, from its packed scene after.</summary>
+    /// <summary>A clone of <paramref name="source"/>: copied the first time, from its packed scene after.</summary>
     public static Node3D Clone(Node3D source)
     {
         if (!Packed.TryGetValue(source, out PackedScene? scene))
         {
-            if (Seen.TryAdd(source, Seen)) return (Node3D)source.Duplicate();
+            if (Seen.TryAdd(source, Seen)) return Engine_UiNodeCopy.Copy(source);
             scene = Pack(source);
             if (scene is null) return (Node3D)source.Duplicate();
             Packed.Add(source, scene);

@@ -39,6 +39,11 @@ public partial class GameUi
 			}
 
 			bool accepted = HostBridge.PauseTabSelect(tab);
+			if (accepted && Engine_PauseMenu.ScreenOf(tab) is { } screen)
+			{
+				_books.Expect(screen);
+			}
+
 			GD.Print($"[game-ui] pause tab {tab} ('{context.Row}') " +
 				(accepted
 					? "requested — the guest pushes the screen itself"

@@ -1200,7 +1200,8 @@ public partial class Engine_FrontEndMenuView : Node3D
 
 	/// <summary>
 	/// Builds twelve persistent row nodes once — persistent because the original moves the SAME
-	/// component between slots (<c>onScrollDown</c>), which is what the tween hangs off.
+	/// component between slots (<c>onScrollDown</c>), which is what the tween hangs off. Their art waits
+	/// for the first entry each one carries (<see cref="DressRow"/>).
 	/// </summary>
 	private void BuildRows()
 	{
@@ -1212,32 +1213,12 @@ public partial class Engine_FrontEndMenuView : Node3D
 			_labelLift = authoredTitle.Position.Z;
 		}
 
+		System.Array.Clear(_rowDressed);
 		for (int i = 0; i < Slots.Length; i++)
 		{
 			var row = new Node3D { Name = $"Slot{i + 1:00}", Visible = false };
 			AddChild(row);
 			_rows[i] = row;
-
-			if (RowTemplate is not null)
-			{
-				var frame = (Node3D)RowTemplate.Duplicate();
-				frame.Name = "Frame";
-				// The template was authored at its own place in the presentation; the slot
-				// supplies the position.
-				frame.Position = Vector3.Zero;
-				row.AddChild(frame);
-
-				// Art and nothing else: a shipped `MenuItemButton` carries its own `Icon.Title`
-				// with the authored placeholder still in it, and the view owns the label.
-				StripText(frame);
-
-				// Each row needs its OWN materials: Node.Duplicate shares sub-resources, and a
-				// row's opacity is per-slot (the two gutters are 0). This also records every
-				// quad's authored alpha over the whole subtree, which `FadeArt` requires — it
-				// skips any mesh with no recorded alpha, and the script writes the slot opacity
-				// on the row COMPONENT, so it must accumulate down the whole row.
-				Engine_UiSceneBuilder.OwnSubtreeMaterials(frame);
-			}
 
 			var label = new MeshInstance3D
 			{
@@ -1250,6 +1231,44 @@ public partial class Engine_FrontEndMenuView : Node3D
 		}
 
 		BuildCursor();
+	}
+
+	/// <summary>Whether a row node has had its art — see <see cref="DressRow"/>.</summary>
+	private readonly bool[] _rowDressed = new bool[Slots.Length];
+
+	/// <summary>
+	/// Gives a row node its art, once, when it first carries an entry. A screen's list is built on the
+	/// frame its page opens and most hold two to eight entries, so twelve rows of art each time was most
+	/// of the freeze a player saw there, for rows that were never shown.
+	/// </summary>
+	private void DressRow(int row)
+	{
+		if (_rowDressed[row] || RowTemplate is null || !GodotObject.IsInstanceValid(RowTemplate))
+		{
+			return;
+		}
+
+		_rowDressed[row] = true;
+		Node3D frame = Engine_UiArtClone.Clone(RowTemplate);
+		frame.Name = "Frame";
+		// The template was authored at its own place in the presentation; the slot
+		// supplies the position.
+		frame.Position = Vector3.Zero;
+
+		// Art and nothing else: a shipped `MenuItemButton` carries its own `Icon.Title`
+		// with the authored placeholder still in it, and the view owns the label.
+		StripText(frame);
+
+		// Each row needs its OWN materials: a clone shares sub-resources, and a
+		// row's opacity is per-slot (the two gutters are 0). This also records every
+		// quad's authored alpha over the whole subtree, which `FadeArt` requires — it
+		// skips any mesh with no recorded alpha, and the script writes the slot opacity
+		// on the row COMPONENT, so it must accumulate down the whole row.
+		Engine_UiSceneBuilder.OwnSubtreeMaterials(frame);
+
+		// Under the label, where it stood when both were built together.
+		_rows[row].AddChild(frame);
+		_rows[row].MoveChild(frame, 0);
 	}
 
 	/// <summary>
@@ -1544,7 +1563,7 @@ public partial class Engine_FrontEndMenuView : Node3D
 	{
 		if (CursorTemplate is not null)
 		{
-			_cursor = (Node3D)CursorTemplate.Duplicate();
+			_cursor = Engine_UiArtClone.Clone(CursorTemplate);
 			_cursor.Name = "Cursor";
 
 			// `UpdateCursorColor` (`expandablemenuformatting.dis main.16` pc22-31) writes
@@ -1833,6 +1852,7 @@ public partial class Engine_FrontEndMenuView : Node3D
 				continue;
 			}
 
+			DressRow(row);
 			bool wasDrawn = _rowItem[row] is not null && _rows[row].Visible;
 
 			// An arriving entry starts one slot further out: the window moved by one, and slots 1
