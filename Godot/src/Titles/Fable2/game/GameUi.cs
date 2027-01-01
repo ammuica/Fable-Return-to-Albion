@@ -4283,8 +4283,7 @@ public partial class GameUi : Node, IGameTitleUi
 			_hudWarmPaths = new System.Collections.Generic.List<string>(160);
 			foreach (string path in names.Entries.Values)
 			{
-				if (path.StartsWith("art\\gui\\", System.StringComparison.OrdinalIgnoreCase) &&
-					!path.StartsWith("art\\gui\\frontend", System.StringComparison.OrdinalIgnoreCase))
+				if (Refii.Ui.Engine_UiTextureWarmup.Wants(path))
 				{
 					_hudWarmPaths.Add(path);
 				}

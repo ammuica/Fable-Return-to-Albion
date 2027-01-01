@@ -281,6 +281,10 @@ its one-core placement. Fable 3 is not pinned.
 The hero's long coat is simulated on the phone's faster cores (`android_cloth_big_cores`, default ON). Android
 otherwise keeps that short burst of work on a little core while the frame waits for it.
 
+Behind the loading screen only the HUD's icons are loaded ahead of use. The full-size menu sheets (world
+maps, minimaps, quest pictures) load when their page first opens, because the phone's graphics memory is
+the game's own and nothing unloads them afterwards.
+
 The low-memory tier (`android_low_ram_mode`) trades a little picture and waiting for memory: normal
 maps and large colour maps one size smaller where the GPU has no BC formats, the pause and Items menus
 built when first opened, and a bound on the hero's decoded texture sources. Material shortcuts stay on

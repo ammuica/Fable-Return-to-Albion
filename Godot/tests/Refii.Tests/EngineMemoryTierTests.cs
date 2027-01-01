@@ -70,6 +70,54 @@ public sealed class EngineMemoryTierTests
         AssertThat(Engine_UiBookPrebuild.Wants("items", lowRam: true)).IsFalse();
     }
 
+    /// <summary>
+    /// A phone warms the HUD's icons and none of the full-size sheets, which came to 2.4 GB held for
+    /// the whole session and got the game closed for memory. A PC still warms all of the in-game art.
+    /// </summary>
+    [TestCase]
+    public void UiTextureWarmupLeavesFullSizeSheetsOnAPhone()
+    {
+        foreach (string icon in new[]
+        {
+            @"art\gui\wheelicons\items\icon_apple1.tex", "Art/GUI/WheelIcons/Rewards/reward_quest.tex",
+            @"art\gui\hud\inworld_reward_icon.tex", @"art\gui\expressions\fun\dance.tex",
+            @"art\gui\controller\icon_button_a.tex", @"art\gui\abxy\item_potion_health.tex",
+        })
+        {
+            AssertThat(Engine_UiTextureWarmup.Wants(icon, iconsOnly: true)).OverrideFailureMessage(icon).IsTrue();
+            AssertThat(Engine_UiTextureWarmup.Wants(icon, iconsOnly: false)).OverrideFailureMessage(icon).IsTrue();
+        }
+
+        foreach (string sheet in new[]
+        {
+            @"art\gui\worldmap\bowerstone\winterb.tex", @"art\gui\minimaps\ravenscar_ch2.tex",
+            @"art\gui\questscreenshots\qc010_epilogue_screen_image.tex", @"art\gui\abilitytarot\brutal.tex",
+            @"art\gui\loadingscreens\loading_boy.tex", @"art\gui\frames\messagebox.tex",
+        })
+        {
+            AssertThat(Engine_UiTextureWarmup.Wants(sheet, iconsOnly: true)).OverrideFailureMessage(sheet).IsFalse();
+            AssertThat(Engine_UiTextureWarmup.Wants(sheet, iconsOnly: false)).OverrideFailureMessage(sheet).IsTrue();
+        }
+
+        // The front end's prebuild warms its own; textures outside the UI are never this list's.
+        foreach (string other in new[] { @"art\gui\frontend\textures\panoramica.tex", @"art\characters\hero.tex" })
+        {
+            AssertThat(Engine_UiTextureWarmup.Wants(other, iconsOnly: true)).OverrideFailureMessage(other).IsFalse();
+            AssertThat(Engine_UiTextureWarmup.Wants(other, iconsOnly: false)).OverrideFailureMessage(other).IsFalse();
+        }
+    }
+
+    /// <summary>The loading screen's warm-up asks the rule, and only Android's start-up narrows it.</summary>
+    [TestCase]
+    public void UiTextureWarmupIsNarrowedByAndroidAlone()
+    {
+        AssertThat(Engine_UiTextureWarmup.IconsOnly).IsFalse();
+        AssertThat(RepoSourceHelper.ReadRepoFile("Godot/src/android/AndroidPlatformHost.cs"))
+            .Contains("Engine_UiTextureWarmup.IconsOnly = true;");
+        AssertThat(RepoSourceHelper.ReadRepoFile("Godot/src/Titles/Fable2/game/GameUi.cs"))
+            .Contains("Engine_UiTextureWarmup.Wants(path)");
+    }
+
     [TestCase]
     public void LoadCollectionArmsAreOffUnlessConfiguredAndOmittedFromPresets()
     {

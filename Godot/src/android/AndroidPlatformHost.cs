@@ -133,6 +133,9 @@ public partial class AndroidPlatformHost : Node, IGamePlatformHost
 		_placement = AndroidGuestPlacement.Start(config);
 		_loadPlacement = AndroidLoadPlacement.Start(config, static () => GameWorld.WorldBuildHeld);
 		AndroidClothPlacement.Start(config);
+
+		// The GPU shares this memory, and the full-size menu sheets came to 2.4 GB of it.
+		Refii.Ui.Engine_UiTextureWarmup.IconsOnly = true;
 	}
 
 	public void AttachOverlays(GameWindow window)

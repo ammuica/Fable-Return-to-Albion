@@ -124,6 +124,25 @@ public static class Engine_TexLibrary
 		public required TexSemantic Semantic { get; init; }
 
 		public required Func<string, byte[]?> Read { get; init; }
+
+		/// <summary>Stops this entry keeping its texture alive, once the library no longer serves it.</summary>
+		/// <remarks>
+		/// An enhancement still queued or waiting to be applied holds the entry, and on a phone
+		/// hundreds can be waiting when a region is left: held strongly, every one of those textures
+		/// outlived its region and was then enlarged for nobody. Weakly, a texture something still
+		/// draws (the hero's) gets its enhancement, and the others go with the region. Called under
+		/// <see cref="Gate"/>.
+		/// </remarks>
+		public void LetGo()
+		{
+			if (Texture is null)
+			{
+				return;
+			}
+
+			WeakTexture = new WeakReference<ImageTexture>(Texture);
+			Texture = null;
+		}
 	}
 
 	private enum JobKind
@@ -147,7 +166,8 @@ public static class Engine_TexLibrary
 
 	private static readonly PriorityQueue<Job, long> Queue = new();
 
-	private static readonly ConcurrentQueue<Action> Completions = new();
+	/// <summary>Finished results waiting for the main thread; each answers whether it had a texture to go to.</summary>
+	private static readonly ConcurrentQueue<Func<bool>> Completions = new();
 
 	private static readonly object Gate = new();
 
@@ -622,6 +642,9 @@ public static class Engine_TexLibrary
 	/// Budgeted. A warm cache can complete hundreds of entries in the time one frame takes, and
 	/// applying all of them in that frame trades a background cost for a visible hitch — which is
 	/// the exact thing §6 exists to avoid.
+	///
+	/// A result whose texture has gone is dropped without spending the budget: it costs next to
+	/// nothing to drop, and each one left waiting keeps its decoded image in memory.
 	/// </remarks>
 	private const long MaxSyncUiEnhancedBytesPerFrame = 16L * 1024 * 1024;
 	private const long MaxPumpBytesPerFrame = 16L * 1024 * 1024;
@@ -636,18 +659,23 @@ public static class Engine_TexLibrary
 		long startStamp = System.Diagnostics.Stopwatch.GetTimestamp();
 		long maxTicks = (long)(1.5 * (System.Diagnostics.Stopwatch.Frequency / 1000.0));
 		bool enforceTimeBudget = budget <= 8;
-		while (applied < budget && Completions.TryDequeue(out Action? action))
+		while (applied < budget && Completions.TryDequeue(out Func<bool>? apply))
 		{
+			bool spent = true;
 			try
 			{
-				action();
+				spent = apply();
 			}
 			catch (Exception e)
 			{
 				GD.PushWarning($"[tex] apply failed: {e.Message}");
 			}
 
-			++applied;
+			if (spent)
+			{
+				++applied;
+			}
+
 			if (enforceTimeBudget && (
 				(System.Diagnostics.Stopwatch.GetTimestamp() - startStamp) >= maxTicks ||
 				Interlocked.Read(ref _pumpedBytesThisFrame) >= MaxPumpBytesPerFrame))
@@ -670,6 +698,11 @@ public static class Engine_TexLibrary
 	{
 		lock (Gate)
 		{
+			foreach (Entry entry in Live.Values)
+			{
+				entry.LetGo();
+			}
+
 			Live.Clear();
 			LiveCubes.Clear();
 			LiveOrm.Clear();
@@ -756,6 +789,8 @@ public static class Engine_TexLibrary
 								CpuImages.Remove(tex);
 								LibraryEntries.Remove(tex);
 							}
+
+							removed.LetGo();
 						}
 					}
 					else if (tagged.StartsWith("O:", StringComparison.Ordinal))
@@ -3105,77 +3140,109 @@ public static class Engine_TexLibrary
 				continue;
 			}
 
-			Image image = produced;
-			Entry entry = job.Entry;
-			JobKind kind = job.Kind;
-			Completions.Enqueue(() =>
+			QueueResult(job.Entry, job.Kind, produced);
+		}
+	}
+
+	/// <summary>Hands a worker's <paramref name="image"/> to the main thread, which owns its clean-up from here.</summary>
+	/// <remarks>
+	/// Any number of frames can pass before it is applied, and the region can be left in between, so
+	/// the texture is looked up through the entry at that point and never captured here: capturing it
+	/// would keep it alive just as <see cref="Entry.LetGo"/> is there to prevent.
+	/// </remarks>
+	private static void QueueResult(Entry entry, JobKind kind, Image image)
+	{
+		Completions.Enqueue(() =>
+		{
+			bool retired = false;
+			try
 			{
-				bool retired = false;
-				try
+				ImageTexture? target = entry.Target;
+				if (target is null || !GodotObject.IsInstanceValid(target) || image.IsEmpty())
 				{
-					ImageTexture? target = entry.Target;
-					if (target is null || !GodotObject.IsInstanceValid(target) || image.IsEmpty())
-					{
-						// The UI texture was freed by Godot between the request and the apply. Not a
-						// fault: the work is in the cache, so if it is loaded again the re-request
-						// costs a disk read rather than another resample.
-						return;
-					}
+					// The UI texture was freed by Godot, or the region was left, between the request
+					// and the apply. Not a fault: the work is in the cache, so if it is loaded again
+					// the re-request costs a disk read rather than another resample.
+					return false;
+				}
 
-					// Avoid in-place RD::Texture RID replacement (`RS::texture_replace`) on Direct3D 12
-					// whenever dimensions, format, or mipmaps differ (or on live UI textures whose dimensions
-					// change): replacing an active ImageTexture's underlying ID3D12Resource while bound to
-					// live shader descriptor tables can fault/TDR the D3D12 command queue. Matching-layout
-					// updates use `ImageTexture.Update` (`RS::texture_2d_update`), and layout-changing
-					// enhancements are already persisted to Engine_TexCache on disk for the next load.
-					bool skipLiveReplace =
-						(Engine_TextureUpload.IsD3D12Driver && !Engine_TextureUpload.CanUpdateInPlace(target, image)) ||
-						(entry.Semantic == TexSemantic.Ui &&
-							(target.GetWidth() != image.GetWidth() || target.GetHeight() != image.GetHeight()));
-					if (skipLiveReplace)
-					{
-						lock (Gate)
-						{
-							entry.State = kind == JobKind.Enhance
-								? EnhancementState.Enhanced
-								: EnhancementState.None;
-						}
-						return;
-					}
-
-					// The swap, and the reason nothing had to register a callback: every material
-					// holding this Texture2D is holding THIS object, so replacing its image updates
-					// all of them at once. SetImage rather than Update because the size changes.
-					if (entry.Semantic == TexSemantic.Ui && Refii.Ui.Engine_UiKeyGlyphs.NeedsSourceImage(entry.Path))
-					{
-						Refii.Ui.Engine_UiKeyGlyphs.RegisterSourceImage(target, (Image)image.Duplicate());
-					}
-
-					Engine_TextureUpload.SetImage(target, image, world: true);
-					Engine_TextureUpload.RetireTransientImage(image);
-					retired = true;
-					long swappedBytes = Math.Max(256L, image.GetDataSize());
-					Interlocked.Add(ref _pumpedBytesThisFrame, swappedBytes);
-					Refii.Core.Engine_TracedMemory.Resize(TracedPool, target.GetRid().Id, (ulong)swappedBytes);
+				// Avoid in-place RD::Texture RID replacement (`RS::texture_replace`) on Direct3D 12
+				// whenever dimensions, format, or mipmaps differ (or on live UI textures whose dimensions
+				// change): replacing an active ImageTexture's underlying ID3D12Resource while bound to
+				// live shader descriptor tables can fault/TDR the D3D12 command queue. Matching-layout
+				// updates use `ImageTexture.Update` (`RS::texture_2d_update`), and layout-changing
+				// enhancements are already persisted to Engine_TexCache on disk for the next load.
+				bool skipLiveReplace =
+					(Engine_TextureUpload.IsD3D12Driver && !Engine_TextureUpload.CanUpdateInPlace(target, image)) ||
+					(entry.Semantic == TexSemantic.Ui &&
+						(target.GetWidth() != image.GetWidth() || target.GetHeight() != image.GetHeight()));
+				if (skipLiveReplace)
+				{
 					lock (Gate)
 					{
 						entry.State = kind == JobKind.Enhance
 							? EnhancementState.Enhanced
 							: EnhancementState.None;
-						entry.ApproxBytes = swappedBytes;
-						entry.LastAccess = NextAccess();
-						Interlocked.Increment(ref entry.Version);
 					}
+					return true;
 				}
-				finally
+
+				// The swap, and the reason nothing had to register a callback: every material
+				// holding this Texture2D is holding THIS object, so replacing its image updates
+				// all of them at once. SetImage rather than Update because the size changes.
+				if (entry.Semantic == TexSemantic.Ui && Refii.Ui.Engine_UiKeyGlyphs.NeedsSourceImage(entry.Path))
 				{
-					if (!retired)
-					{
-						image.Dispose();
-					}
+					Refii.Ui.Engine_UiKeyGlyphs.RegisterSourceImage(target, (Image)image.Duplicate());
 				}
-			});
+
+				Engine_TextureUpload.SetImage(target, image, world: true);
+				Engine_TextureUpload.RetireTransientImage(image);
+				retired = true;
+				long swappedBytes = Math.Max(256L, image.GetDataSize());
+				Interlocked.Add(ref _pumpedBytesThisFrame, swappedBytes);
+				Refii.Core.Engine_TracedMemory.Resize(TracedPool, target.GetRid().Id, (ulong)swappedBytes);
+				lock (Gate)
+				{
+					entry.State = kind == JobKind.Enhance
+						? EnhancementState.Enhanced
+						: EnhancementState.None;
+					entry.ApproxBytes = swappedBytes;
+					entry.LastAccess = NextAccess();
+					Interlocked.Increment(ref entry.Version);
+				}
+
+				return true;
+			}
+			finally
+			{
+				if (!retired)
+				{
+					image.Dispose();
+				}
+			}
+		});
+	}
+
+	/// <summary>Results waiting to be applied, for a test that has to see them go.</summary>
+	internal static int WaitingResultsForTest => Completions.Count;
+
+	/// <summary>
+	/// Queues <paramref name="image"/> as the finished enhancement of a live texture, so a test can
+	/// leave the region at that point without racing a worker. False when the texture is not live.
+	/// </summary>
+	internal static bool QueueEnhancedForTest(string virtualPath, TexSemantic semantic, Image image)
+	{
+		Entry? entry;
+		lock (Gate)
+		{
+			if (!Live.TryGetValue(MemKey(Normalise(virtualPath), semantic), out entry))
+			{
+				return false;
+			}
 		}
+
+		QueueResult(entry, JobKind.Enhance, image);
+		return true;
 	}
 
 	/// <summary>

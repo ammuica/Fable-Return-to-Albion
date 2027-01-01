@@ -648,4 +648,108 @@ public sealed class TexUploadCacheTests
 		AssertThat(Engine_TexUploadCache.Served).IsEqual(1L);
 		Engine_TexLibrary.Clear();
 	}
+
+	/// <summary>
+	/// Leaving a region with enhancements still waiting lets their textures go. On a 12 GB phone 213
+	/// of them (244 MB) outlived each region this way, on top of the next one's.
+	/// </summary>
+	[TestCase]
+	[RequireGodotRuntime]
+	public void AWaitingEnhancementDoesNotKeepADepartedRegionsTexture()
+	{
+		byte[] source = Noise(64, 11);
+		using var scene = new Scene(source, lowTier: false);
+		using Image bc = Bc(Image.Format.Dxt1, 64, 64, 11);
+		scene.CacheDecode(source, bc, hasAlpha: false);
+		Settle();
+
+		ulong id = LoadWithWaitingEnhancements(scene, 12);
+		AssertThat(GodotObject.IsInstanceIdValid(id)).IsTrue();
+		AssertThat(Engine_TexLibrary.WaitingResultsForTest).IsEqual(12);
+
+		Engine_TexLibrary.Clear();
+		Collect();
+		AssertThat(GodotObject.IsInstanceIdValid(id))
+			.OverrideFailureMessage("the waiting results still hold the texture").IsFalse();
+
+		// The next region's texture is enhanced in the same call: the twelve it has to get past had
+		// nowhere to go, so they cost none of the budget of nine.
+		Texture2D? next = Engine_TexLibrary.Get(TexturePath, TexSemantic.Albedo, scene.Read, out _);
+		AssertThat(Engine_TexLibrary.QueueEnhancedForTest(TexturePath, TexSemantic.Albedo, Enlarged())).IsTrue();
+		AssertThat(Engine_TexLibrary.Pump(9)).IsEqual(1);
+		AssertThat(Engine_TexLibrary.WaitingResultsForTest).IsEqual(0);
+		AssertThat(next!.GetWidth()).IsEqual(128);
+		Engine_TexLibrary.Clear();
+	}
+
+	/// <summary>A texture something still draws, as the hero's are, gets its enhancement after the region is left.</summary>
+	[TestCase]
+	[RequireGodotRuntime]
+	public void ATextureStillDrawnIsEnhancedAfterItsRegionIsLeft()
+	{
+		foreach (bool trim in new[] { false, true })
+		{
+			byte[] source = Noise(64, 12);
+			using var scene = new Scene(source, lowTier: false);
+			using Image bc = Bc(Image.Format.Dxt1, 64, 64, 12);
+			scene.CacheDecode(source, bc, hasAlpha: false);
+			Settle();
+
+			using var drawn = new StandardMaterial3D();
+			LoadWithWaitingEnhancements(scene, 1, drawn);
+			if (trim)
+			{
+				Engine_TexLibrary.TrimToBudget(1);
+			}
+			else
+			{
+				Engine_TexLibrary.Clear();
+			}
+
+			Collect();
+			AssertThat(drawn.AlbedoTexture.GetWidth()).IsEqual(64);
+			AssertThat(Engine_TexLibrary.Pump(9)).IsEqual(1);
+			AssertThat(drawn.AlbedoTexture.GetWidth()).IsEqual(128);
+			Engine_TexLibrary.Clear();
+		}
+	}
+
+	private static Image Enlarged() => Image.CreateEmpty(128, 128, false, Image.Format.Rgba8);
+
+	/// <summary>Empties the library and its queue, which the whole test process shares.</summary>
+	private static void Settle()
+	{
+		Engine_TexLibrary.Clear();
+		while (Engine_TexLibrary.WaitingResultsForTest > 0)
+		{
+			Engine_TexLibrary.Pump(9);
+		}
+	}
+
+	/// <summary>In its own frame, so no local of the test's is what keeps the texture.</summary>
+	[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+	private static ulong LoadWithWaitingEnhancements(Scene scene, int results, StandardMaterial3D? drawn = null)
+	{
+		Texture2D texture = Engine_TexLibrary.Get(TexturePath, TexSemantic.Albedo, scene.Read, out _)!;
+		if (drawn is not null)
+		{
+			drawn.AlbedoTexture = texture;
+		}
+
+		for (int i = 0; i < results; i++)
+		{
+			AssertThat(Engine_TexLibrary.QueueEnhancedForTest(TexturePath, TexSemantic.Albedo, Enlarged())).IsTrue();
+		}
+
+		return texture.GetInstanceId();
+	}
+
+	private static void Collect()
+	{
+		for (int pass = 0; pass < 3; pass++)
+		{
+			GC.Collect();
+			GC.WaitForPendingFinalizers();
+		}
+	}
 }
