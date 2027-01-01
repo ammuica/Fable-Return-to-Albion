@@ -56,4 +56,36 @@ public sealed class StableLightCountsTests
 			}
 		}
 	}
+
+	/// <summary>
+	/// The world asks for the fillers each time it stands a region. However many regions a session visits,
+	/// it has one owner, so four lights; before, each fast travel added four and the game slowed down.
+	/// </summary>
+	[TestCase]
+	[RequireGodotRuntime]
+	public void ASessionOfFastTravelsKeepsOneSetOfFillers()
+	{
+		var world = new Godot.Node();
+		try
+		{
+			for (int region = 0; region < 30; region++)
+			{
+				MobileStableLightCounts.Configure(new Dictionary<string, string>());
+				MobileStableLightCounts.Mount(world);
+			}
+
+			AssertThat(world.GetChildCount()).IsEqual(1);
+			AssertThat(world.GetChild(0) is MobileStableLightCounts).IsTrue();
+
+			// Another world, such as the shader warm-up's, still gets its own.
+			var other = new Godot.Node();
+			MobileStableLightCounts.Mount(other);
+			AssertThat(other.GetChildCount()).IsEqual(1);
+			other.Free();
+		}
+		finally
+		{
+			world.Free();
+		}
+	}
 }

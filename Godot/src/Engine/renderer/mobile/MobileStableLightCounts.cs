@@ -101,8 +101,19 @@ public partial class MobileStableLightCounts : Node
 		RefreshAll();
 	}
 
-	/// <summary>Mounts the fillers' owner under <paramref name="parent"/>, for its world.</summary>
-	public static void Mount(Node parent) => parent.AddChild(new MobileStableLightCounts { Name = NodeName });
+	/// <summary>
+	/// Mounts the fillers' owner under <paramref name="parent"/>, for its world, unless it already has one.
+	/// </summary>
+	/// <remarks>
+	/// The game world outlives its regions and asks again for each one it stands. A second owner would
+	/// add four more lights that every mesh pairs with each time culling shows it, so the game would
+	/// slow down with every fast travel.
+	/// </remarks>
+	public static void Mount(Node parent)
+	{
+		if (parent.HasNode(NodeName)) return;
+		parent.AddChild(new MobileStableLightCounts { Name = NodeName });
+	}
 
 	/// <summary>Validates the optional levers before the debug endpoint mutates rendering state.</summary>
 	/// <returns>The requested flags, each null when absent, without changing process state.</returns>
