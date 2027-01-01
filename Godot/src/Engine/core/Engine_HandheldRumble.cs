@@ -3,11 +3,11 @@ using System;
 namespace Refii.Core;
 
 /// <summary>
-/// Player one's rumble on a handheld device's own vibrator, while the touchscreen is the device and no
-/// controller holds pad 0. The guest states two motors that run until stopped; a phone has one
-/// motor and Godot's <c>Input.vibrate_handheld</c> is a ONE-SHOT of a given length and strength,
-/// with no call that stops it. This turns the guest's pair into such pulses, told only when
-/// something changes, the way <see cref="Engine_Rumble"/> tells a joypad.
+/// Player one's rumble on a handheld device's own vibrator, while the touchscreen is the device. The
+/// guest states two motors that run until stopped; a phone has one motor and Godot's
+/// <c>Input.vibrate_handheld</c> is a ONE-SHOT of a given length and strength, with no call that stops
+/// it. This turns the guest's pair into such pulses, told only when something changes, the way <see
+/// cref="Engine_Rumble"/> tells a joypad.
 /// </summary>
 /// <remarks>
 /// <para>ONE MOTOR: the stronger of the two, so a light right-motor tick is felt as lightly as the

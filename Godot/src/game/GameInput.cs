@@ -199,6 +199,7 @@ public partial class GameInput : Node
 			uint right = 0;
 			// The dummy is the debug channel's, a scripted source: the focus rule does not mute it.
 			bool stated = (devices || Engine_DummyJoypad.Is(joypad)) && ControllerVibration && joypad >= 0 &&
+				!(pad == 0 && HandheldTakesRumble(Engine_Platform.IsMobileOs, Engine_UiInputMode.Touch)) &&
 				HostBridge.TryGetVibration(pad, out left, out right);
 			Engine_Rumble.Verdict verdict = stated ? _rumble[pad].Observe(left, right) : _rumble[pad].Silence();
 			switch (verdict)
@@ -1351,13 +1352,19 @@ public partial class GameInput : Node
 
 	private static readonly Engine_HandheldRumble _handheldRumble = new();
 
-	/// <summary>Drives pad 0's rumble on a mobile handheld's own vibrator while touch controls are active and no controller holds pad 0.</summary>
+	/// <summary>
+	/// Whether player one's rumble is for the handheld itself: it is being played by touch. A controller that
+	/// was used earlier still holds pad 0, but it is lying on the table, so the device last used decides.
+	/// </summary>
+	public static bool HandheldTakesRumble(bool mobileOs, bool touch) => mobileOs && touch;
+
+	/// <summary>Drives pad 0's rumble on a mobile handheld's own vibrator while it is played by touch.</summary>
 	private static void DriveHandheldRumble(bool devices)
 	{
 		uint left = 0;
 		uint right = 0;
-		bool stated = devices && ControllerVibration && Engine_Platform.IsMobileOs && Engine_UiInputMode.Touch &&
-			_padDevice[0] < 0 && HostBridge.TryGetVibration(0, out left, out right);
+		bool stated = devices && ControllerVibration &&
+			HandheldTakesRumble(Engine_Platform.IsMobileOs, Engine_UiInputMode.Touch) && HostBridge.TryGetVibration(0, out left, out right);
 		ApplyHandheldRumble(stated ? _handheldRumble.Observe(left, right, Time.GetTicksMsec()) : _handheldRumble.Silence());
 	}
 

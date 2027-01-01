@@ -24,6 +24,7 @@ public partial class AndroidPlatformHost : Node, IGamePlatformHost
 	private AndroidDiagnosticButtons? _diagnostics;
 	private Action<List<Rect2>>? _hostUiRectsDelegate;
 	private IAndroidTouchControls? _touch;
+	private AndroidPadMotors? _padMotors;
 	private string _userDirectory = string.Empty;
 	private string _runtimeConfig = string.Empty;
 	private string _startupFailure = string.Empty;
@@ -99,12 +100,16 @@ public partial class AndroidPlatformHost : Node, IGamePlatformHost
 		{
 			_window.PlatformHost = this;
 		}
+
+		_padMotors = AndroidPadMotors.Install();
 	}
 
 	public override void _ExitTree()
 	{
 		_placement?.Stop();
 		_loadPlacement?.Stop();
+		_padMotors?.Uninstall();
+		_padMotors = null;
 		if (_hostUiRectsDelegate is not null && ReferenceEquals(GameInput.HostUiRects, _hostUiRectsDelegate))
 		{
 			GameInput.HostUiRects = null;
@@ -169,7 +174,11 @@ public partial class AndroidPlatformHost : Node, IGamePlatformHost
 		}
 	}
 
-	public void OnWindowProcess(double delta) => PauseOnReturn(delta);
+	public void OnWindowProcess(double delta)
+	{
+		PauseOnReturn(delta);
+		_padMotors?.Tick();
+	}
 
 	public string? FormatFailure(string reason) => AndroidFailureText.For(reason, Engine_Title.Active.Name);
 
@@ -182,6 +191,8 @@ public partial class AndroidPlatformHost : Node, IGamePlatformHost
 			if (session?.InputNode is { } input) input.DevicesEnabled = false;
 			session?.ReleaseController();
 			if (session is not null) session.Away = true;
+			// No frame may run after this one, so the controllers are quieted here and not by the next.
+			_padMotors?.StopAll();
 			_pauseOnReturn = -1;
 		}
 		else if (what == NotificationApplicationFocusIn || what == NotificationApplicationResumed)

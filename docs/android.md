@@ -324,6 +324,8 @@ only if confirmed.
   - **Off** (`false`): no bake; baked files on the phone are ignored.
 - **FPS counter** shows the frame rate in the top left corner, and
   **Vibration** sets the rumble's strength or turns it off (`vibration_strength`, 50% by default).
+  Rumble goes to whatever you played with last: the controller's own motors (`AndroidPadMotors`), or the
+  phone when you play by touch.
 - **Diagnostics** unfolds **Performance stats** and **Developer tools**, the desktop's F5 and F6.
 - **Controller buttons:** tap a game button, then press the controller's button for it; the two
   swap. Saved as `android-controller-map.json` beside `refii.toml`.

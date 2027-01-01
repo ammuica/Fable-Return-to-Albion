@@ -36,8 +36,23 @@ public static class Engine_Joypads
 		}
 	}
 
+	/// <summary>What runs the motors of Godot's joypads in Godot's place, or null where Godot does it itself.</summary>
+	public static IJoypadMotors? Motors { get; set; }
+
 	/// <summary>Whether <paramref name="joypad"/> has a gamepad mapping.</summary>
-	public static bool Known(int joypad) => Engine_DummyJoypad.Is(joypad) || Input.IsJoyKnown(joypad);
+	public static bool Known(int joypad) =>
+		Engine_DummyJoypad.Is(joypad) || IsMapped(Input.IsJoyKnown(joypad), Engine_Platform.IsMobileOs);
+
+	/// <summary>Whether a joypad's buttons and sticks can be trusted to be where a gamepad's are.</summary>
+	/// <remarks>
+	/// On a phone Godot looks a controller up by the first 16 letters of its name, and calls it unknown when
+	/// the list has no such name ("8BitDo SN30 Pro"). It still gives it the standard layout, because the phone
+	/// has already sorted every controller's buttons into one order. Taken as unmapped, such a controller
+	/// played but never held a pad: the touch buttons stayed up and the phone rumbled in its place.
+	/// </remarks>
+	/// <param name="listed">Godot's own answer: the controller is in its mapping list.</param>
+	/// <param name="mobileOs">Whether the OS sorts the buttons itself.</param>
+	public static bool IsMapped(bool listed, bool mobileOs) => listed || mobileOs;
 
 	/// <summary>The joypad's device name.</summary>
 	public static string Name(int joypad) =>
@@ -86,6 +101,12 @@ public static class Engine_Joypads
 			return;
 		}
 
+		if (Motors is { } motors)
+		{
+			motors.Start(joypad, weak, strong);
+			return;
+		}
+
 		Input.StartJoyVibration(joypad, weak, strong, 0f);
 	}
 
@@ -95,6 +116,12 @@ public static class Engine_Joypads
 		if (Engine_DummyJoypad.Is(joypad))
 		{
 			Engine_DummyJoypad.StopVibration();
+			return;
+		}
+
+		if (Motors is { } motors)
+		{
+			motors.Stop(joypad);
 			return;
 		}
 
