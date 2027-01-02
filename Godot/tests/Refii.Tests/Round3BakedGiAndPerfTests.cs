@@ -120,7 +120,7 @@ public sealed class Round3BakedGiAndPerfTests
     [TestCase]
     public void GraphicsPresets_Rev38_DesktopTiersReflectCoupledLightingAndPresets()
     {
-        AssertThat(GraphicsPresets.Revision).IsEqual(42);
+        AssertThat(GraphicsPresets.Revision).IsEqual(43);
 
         IReadOnlyDictionary<string, string> low = GraphicsPresets.Values(GraphicsPresets.Low, SettingMetadata.DesktopForwardPlus)!;
         AssertThat(low[Engine_ShaderSpecialisation.TerrainMaxLayersKey]).IsEqual("2");

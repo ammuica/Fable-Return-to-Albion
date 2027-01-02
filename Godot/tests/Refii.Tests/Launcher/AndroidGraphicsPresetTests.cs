@@ -126,7 +126,7 @@ public sealed class AndroidGraphicsPresetTests
             .IsEqual(GraphicsPresets.Balanced);
     }
 
-    /// <summary>Use the phone screen as the High and Ultra reference without affecting desktop windows.</summary>
+    /// <summary>Use the phone screen as every preset's reference without affecting desktop windows.</summary>
     [TestCase]
     public void ResolutionUsesTheConfiguredReferenceHeight()
     {
@@ -135,7 +135,7 @@ public sealed class AndroidGraphicsPresetTests
         {
             var values = new Dictionary<string, string> { ["display_resolution"] = "1920x900" };
             SettingMetadata.CapabilitiesOverride = Phone;
-            foreach ((string name, int expected) in new[] { ("ultra_low", 288), ("low", 324), ("balanced", 360), ("high", 724), ("ultra", 810) })
+            foreach ((string name, int expected) in new[] { ("ultra_low", 378), ("low", 432), ("balanced", 540), ("high", 724), ("ultra", 810) })
             {
                 GraphicsPresets.Apply(name, values, Phone);
                 AssertThat(values[Refii.Game.GameCanvasResolution.Key]).IsEqual("false");
@@ -151,6 +151,58 @@ public sealed class AndroidGraphicsPresetTests
         finally
         {
             SettingMetadata.CapabilitiesOverride = previous;
+        }
+    }
+
+    /// <summary>Players compare the percentages, so they share one reference and rise with every tier.</summary>
+    [TestCase]
+    public void EveryTierShowsAHigherShareOfTheScreen()
+    {
+        int previous = 0;
+        foreach (string tier in GraphicsPresets.Order)
+        {
+            var values = GraphicsPresets.Values(tier, Phone)!;
+            int percent = int.Parse(values["render_scale_percent"], System.Globalization.CultureInfo.InvariantCulture);
+            AssertThat(values[AndroidGraphicsPresets.ScreenScaleKey]).IsEqual("true");
+            AssertThat(percent).OverrideFailureMessage(tier).IsGreater(previous);
+            AssertThat(GraphicsPresets.Summary(tier, Phone)).StartsWith(percent + "% of screen resolution");
+            AssertThat(AndroidGraphicsOptions.All.Single(o => o.Key == "render_scale_percent").Steps).Contains(percent.ToString());
+            previous = percent;
+        }
+    }
+
+    /// <summary>An update moves a saved preset to the screen's percentages but keeps a resolution the player chose.</summary>
+    [TestCase]
+    public void UpdatingMovesASavedPresetToTheScreensResolution()
+    {
+        var original = SettingMetadata.CapabilitiesOverride;
+        string directory = System.IO.Path.Combine(Refii.Tests.TestTemp.Root, System.Guid.NewGuid().ToString("N"));
+        System.IO.Directory.CreateDirectory(directory);
+        try
+        {
+            SettingMetadata.CapabilitiesOverride = Phone;
+            var title = Refii.Core.Engine_Title.Active;
+            string path = System.IO.Path.Combine(directory, title.ConfigFileName);
+            foreach (bool custom in new[] { false, true })
+            {
+                var values = new Dictionary<string, string> { ["max_fps"] = "60" };
+                GraphicsPresets.Apply(GraphicsPresets.Balanced, values, Phone);
+                values[AndroidGraphicsPresets.ScreenScaleKey] = "false";
+                values["render_scale_percent"] = custom ? "60" : "50";
+                values[GraphicsPresets.RevisionKey] = "42";
+                if (custom) values[GraphicsPresets.Key] = GraphicsPresets.Custom;
+                AssertThat(RuntimeConfig.WriteValuesForTitle(title, path, values, out _)).IsTrue();
+                AndroidPhoneLauncher.Prepare(directory, null);
+                var updated = RuntimeConfig.ReadValues(path);
+                AssertThat(updated["render_scale_percent"]).IsEqual(custom ? "60" : "50");
+                AssertThat(updated[AndroidGraphicsPresets.ScreenScaleKey]).IsEqual(custom ? "false" : "true");
+                AssertThat(updated["max_fps"]).IsEqual("60");
+            }
+        }
+        finally
+        {
+            SettingMetadata.CapabilitiesOverride = original;
+            System.IO.Directory.Delete(directory, true);
         }
     }
 

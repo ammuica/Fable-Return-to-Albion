@@ -298,8 +298,8 @@ public sealed class GraphicsPresetTests
         var high = GraphicsPresets.Values(GraphicsPresets.High, SettingMetadata.MobilePhone)!;
         var ultra = GraphicsPresets.Values(GraphicsPresets.Ultra, SettingMetadata.MobilePhone)!;
 
-        AssertThat(ultraLow["render_scale_percent"]).IsEqual("40");
-        AssertThat(low["render_scale_percent"]).IsEqual("45");
+        AssertThat(ultraLow["render_scale_percent"]).IsEqual("35");
+        AssertThat(low["render_scale_percent"]).IsEqual("40");
         AssertThat(balanced["render_scale_percent"]).IsEqual("50");
         AssertThat(high["render_scale_percent"]).IsEqual("67");
         AssertThat(ultra["render_scale_percent"]).IsEqual("75");

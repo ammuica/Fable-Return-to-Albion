@@ -83,7 +83,7 @@ public class AndroidQuickSettingsTests
             AssertThat(AndroidQuickSettings.Preset(config)).IsEqual(GraphicsPresets.UltraLow);
             AssertThat(AndroidQuickSettings.FrameCap(config)).IsEqual(60);
             AssertThat(live.Count).IsEqual(GraphicsPresets.Values(GraphicsPresets.UltraLow, SettingMetadata.MobilePhone)!.Count);
-            AssertThat(live["render_scale_percent"]).IsEqual("40");
+            AssertThat(live["render_scale_percent"]).IsEqual("35");
 
             // Switching preset keeps the cap and the settings outside the preset.
             AndroidQuickSettings.ApplyPreset(config, GraphicsPresets.Balanced, (_, _) => { });
@@ -173,6 +173,7 @@ public class AndroidQuickSettingsTests
         AndroidGraphicsOption scale = Row("render_scale_percent");
         AssertThat(AndroidGraphicsOptions.Step(scale, "50", 1)).IsEqual("60");
         AssertThat(AndroidGraphicsOptions.Step(scale, "50", -1)).IsEqual("45");
+        AssertThat(AndroidGraphicsOptions.Step(scale, "30", 1)).IsEqual("35");
         AssertThat(AndroidGraphicsOptions.Step(scale, "100", 1)).IsEqual("100");
         AssertThat(AndroidGraphicsOptions.CanStep(scale, "100", 1)).IsFalse();
         AssertThat(AndroidGraphicsOptions.CanStep(scale, "30", -1)).IsFalse();
@@ -286,7 +287,7 @@ public class AndroidQuickSettingsTests
             // Stepping the preset moves every row it sets; the rest (bloom) and the cap stay.
             AndroidQuickSettings.SetGraphics(config, "bloom_scale", "0.5", (_, _) => { });
             AndroidQuickSettings.ApplyPreset(config, GraphicsPresets.UltraLow, (_, _) => { });
-            AssertThat(AndroidQuickSettings.Value(config, "render_scale_percent")).IsEqual("40");
+            AssertThat(AndroidQuickSettings.Value(config, "render_scale_percent")).IsEqual("35");
             AssertThat(AndroidQuickSettings.Value(config, "sun_shadow_distance")).IsEqual("0");
             AssertThat(AndroidQuickSettings.Value(config, "placed_light_limit")).IsEqual("0");
             AssertThat(AndroidQuickSettings.Value(config, "bloom_scale")).IsEqual("0.5");

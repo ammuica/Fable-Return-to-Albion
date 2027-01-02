@@ -249,7 +249,7 @@ public sealed class SettingsLayoutAndSharingTests
         AssertThat(lines.Distinct().Count()).IsEqual(AndroidQuickSettings.Presets.Length);
         AssertThat(lines.All(line => line.Length > 20)).IsTrue();
         AssertThat(SettingMetadata.PresetSummary(GraphicsPresets.Custom)).Contains("customized");
-        AssertThat(SettingMetadata.PresetSummary(GraphicsPresets.UltraLow)).Contains("40%");
+        AssertThat(SettingMetadata.PresetSummary(GraphicsPresets.UltraLow)).Contains("35%");
     }
 
     /// <summary>

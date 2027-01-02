@@ -51,7 +51,7 @@ public sealed record AndroidGraphicsOption(
 public static class AndroidGraphicsOptions
 {
     /// <summary>Resolution uses the same reference in the launcher and in play.</summary>
-    internal const string ResolutionHelp = "How sharp the world is drawn. The percentage uses 720p unless Scale from screen is on. Lower values are softer and faster.";
+    internal const string ResolutionHelp = "How sharp the world is drawn, as a percentage of your screen (of 720p if Scale from screen is off). Lower values are softer and faster.";
 
     /// <summary>The rows, top to bottom.</summary>
     /// <remarks>The impacts are from the phone measurements in GraphicsPresets: the render scale is
@@ -68,7 +68,7 @@ public static class AndroidGraphicsOptions
     {
         new("render_scale_percent", "Resolution", AndroidGraphicsImpact.High,
             ResolutionHelp,
-            new[] { "30", "40", "45", "50", "60", "67", "75", "85", "100" },
+            new[] { "30", "35", "40", "45", "50", "60", "67", "75", "85", "100" },
             v => Number(v) + "%"),
         // Larger pixels is coarser: a model's simpler versions from nearer. The trees' and the ground's own
         // coarser levels move with it, as every preset sets them.
@@ -248,8 +248,11 @@ internal static class AndroidGraphicsPresets
     static AndroidGraphicsPresets()
     {
         // Each row assigns Ultra Low, Low, Balanced, High and Ultra in menu order.
-        Set("render_scale_percent", "40", "45", "50", "67", "75");
-        Set(ScreenScaleKey, "false", "false", "false", "true", "true");
+        // Every tier is a share of the screen, so a higher tier always shows a higher percentage. Measured at the
+        // heaviest views, uncapped: Ultra Low keeps about 40 FPS on an S10e, Low costs a Pixel 8 Pro nothing and
+        // Balanced 2-6%. High and Ultra stay: 75% cost High about 5 FPS on an S25+.
+        Set("render_scale_percent", "35", "40", "50", "67", "75");
+        All(ScreenScaleKey, "true");
         // Changing the canvas also changes the size used to compute the world's render scale.
         All(Refii.Game.GameCanvasResolution.Key, "false");
         All("hdr_2d", "false");
@@ -375,9 +378,9 @@ internal static class AndroidGraphicsPresets
     /// <param name="preset">Canonical preset name.</param>
     internal static string? Summary(string preset) => preset switch
     {
-        GraphicsPresets.UltraLow => "40% of 720p, simple surfaces and leaves, baked lighting and no moving sun shadows.",
-        GraphicsPresets.Low => "45% of 720p, surface detail, baked lighting and no moving sun shadows.",
-        GraphicsPresets.Balanced => "50% of 720p, 1 hero lamp + baked lighting and up to 50 m of sun shadows.",
+        GraphicsPresets.UltraLow => "35% of screen resolution, simple surfaces and leaves, baked lighting and no moving sun shadows.",
+        GraphicsPresets.Low => "40% of screen resolution, surface detail, baked lighting and no moving sun shadows.",
+        GraphicsPresets.Balanced => "50% of screen resolution, 1 hero lamp + baked lighting and up to 50 m of sun shadows.",
         GraphicsPresets.High => "67% of screen resolution, full foliage, detailed terrain, 1 hero lamp + baked lighting and up to 100 m of sun shadows.",
         GraphicsPresets.Ultra => "75% of screen resolution, finer meshes, high-quality water, fur and glass, 16× filtering, 2 hero lamps and 100 m of sun shadows.",
         _ => null,

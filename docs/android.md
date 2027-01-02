@@ -249,13 +249,15 @@ by hand), with a line summarizing the active preset for the current renderer and
 A phone starts on **Balanced** (or **Ultra Low** if its GPU is an Adreno older than the 700s or
 under 7 GB RAM), with a 30 FPS cap either way. A 20 FPS cap is the player's choice in Options.
 
-| Preset | Render scale (Mobile) | Sun shadow (Mobile) | Also |
+| Preset | Render scale (% of the screen) | Sun shadow | Also |
 |---|---|---|---|
-| Ultra Low | 40% | none | `ultra_low` shaders, 4 placed lights, 25% undergrowth, no normal maps, flat-lit leaves and cut-outs, vertex-lit props, early tree handover, modern lighting without ground-contact shadows, lean canvas |
-| Low | 45% | none | `lite` shaders with normal maps, 8 placed lights, flat-lit cut-outs, depth-first hedges (`android_cutout_depth_prepass`), thinned trees |
-| Balanced | 50% | where the theme casts one (80 m, 2048, Soft Low) | `lite` shaders, 16 placed lights, 75% undergrowth, thinned trees and far-tree billboards |
-| High | 67% | 120 m, Soft Medium | `lite` shaders, 32 placed lights, full undergrowth, terrain normal maps, far-tree billboards at 3x distance |
-| Ultra | 85% | 200 m, 4096, full tree reach | `full` shaders, HDR 2D color, High water quality, real distant trees without billboards |
+| Ultra Low | 35% | none | `ultra_low` shaders, baked lamp light only, no normal maps, flat-lit leaves and cut-outs, vertex-lit props, early tree handover |
+| Low | 40% | none | `lite` shaders, fast normal maps, baked lamp light only, flat-lit leaves and cut-outs, depth-first hedges (`android_cutout_depth_prepass`) |
+| Balanced | 50% | where the theme casts one (50 m, 1024) | `lite` shaders, full normal maps, 1 placed light with baked lighting, 75% undergrowth |
+| High | 67% | where the theme casts one (100 m, 2048) | `lite` shaders, 1 placed light with baked lighting, full undergrowth, terrain normal maps |
+| Ultra | 75% | 100 m, 2048 | `lite` shaders, 2 placed lights with baked lighting, finer meshes, High water, fur and glass quality |
+
+Every preset turns on **Scale from screen** (`android_scale_from_screen`). With it off, the percentage is of 720p.
 
 Lossless optimizations (nearest-first drawing of solid surfaces `android_opaque_front_to_back`,
 sun-shadow and lamp skips, fog trims, bake-mode shader specialization, building occlusion in towns

@@ -48,7 +48,7 @@ public sealed class Round13PerfAndBugFixTests
 	[TestCase]
 	public void VolumetricPresets_CloseIsHalfResCrispAndBalancedUses0_15_30_AndAf4()
 	{
-		AssertThat(GraphicsPresets.Revision).IsEqual(42);
+		AssertThat(GraphicsPresets.Revision).IsEqual(43);
 
 		foreach (string quality in new[] { "low", "balanced", "high", "ultra" })
 		{
