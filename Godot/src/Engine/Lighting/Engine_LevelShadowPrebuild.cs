@@ -783,6 +783,16 @@ public static class Engine_LevelShadowPrebuild
 		 (bakeGi && !giValid && !hasFallbackGi));
 
 	/// <summary>
+	/// Whether a better bake is left for the area's next loading screen. Without any bake the area would be
+	/// missing its lighting, so that one still runs during play.
+	/// </summary>
+	/// <param name="waitsForLoading"><see cref="Engine_BakePolicy.FinerBakesWaitForLoading"/>.</param>
+	/// <param name="loadCoverActive">Whether a loading screen is up now.</param>
+	/// <param name="hasFallbacks">Whether every wanted kind of bake has at least a coarser one bound.</param>
+	public static bool LeavesBakeForNextLoad(bool waitsForLoading, bool loadCoverActive, bool hasFallbacks) =>
+		waitsForLoading && !loadCoverActive && hasFallbacks;
+
+	/// <summary>
 	/// Records the active loaded scenario and launches a non-blocking background GPU bake when
 	/// either the static shadow atlas (<c>.shadows</c>) or ground contact AO (<c>.ao</c>) is missing
 	/// or out-of-date for the active quality preset. Runs immediately during the loading screen when
@@ -828,9 +838,26 @@ public static class Engine_LevelShadowPrebuild
 			return;
 		}
 
+		bool waitsForLoading = Engine_BakePolicy.FinerBakesWaitForLoading;
 		bool hasFallbackShadow = shadowValid || Engine_LevelShadowMaps.Current is not null;
 		bool hasFallbackAo = aoValid || Engine_LevelAmbientOcclusion.Current is not null;
 		bool hasFallbackGi = giValid || Engine_LevelStaticLighting.Current is not null;
+		if (LeavesBakeForNextLoad(
+			    waitsForLoading,
+			    Refii.Core.Engine_ServerSyncs.LoadCoverActive,
+			    hasFallbackShadow && (!bakeAo || hasFallbackAo) && (!bakeGi || hasFallbackGi)))
+		{
+			return;
+		}
+
+		if (waitsForLoading)
+		{
+			// Coarser lighting does not release the loading screen here: the finer bake would slow the play after it.
+			hasFallbackShadow = shadowValid;
+			hasFallbackAo = aoValid;
+			hasFallbackGi = giValid;
+		}
+
 		bool holdLoadCover = ShouldHoldLoadCoverForBake(
 			Refii.Core.Engine_ServerSyncs.LoadCoverActive,
 			shadowValid,

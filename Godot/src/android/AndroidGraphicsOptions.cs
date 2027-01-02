@@ -311,6 +311,8 @@ internal static class AndroidGraphicsPresets
         Set(Refii.Entities.Engine_CharacterLevers.FarShadingKey, "12", "18", "0", "0", "0");
         Set(Refii.Entities.Engine_CharacterLevers.FarSinglePassKey, "15", "20", "25", "40", "0");
         GraphicsPresets.ApplyMobileTierTable(UltraLow, Low, Balanced, High, Ultra);
+        // The finest bake held one loading screen for six minutes on a Pixel 8 Pro and over two on an S25+.
+        Ultra["baked_lighting_quality"] = High["baked_lighting_quality"];
     }
 
     private static void All(string key, string value) => Set(key, value, value, value, value, value);

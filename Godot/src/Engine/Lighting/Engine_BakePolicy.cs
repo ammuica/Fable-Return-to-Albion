@@ -115,6 +115,14 @@ public static class Engine_BakePolicy
 		GC.Collect();
 	}
 
+	/// <summary>
+	/// Whether an area that only has coarser baked lighting than the preset asks for gets the finer bake behind
+	/// its loading screen and never during play. A phone's GPU cannot trace one slice without delaying the frame:
+	/// a Pixel 8 Pro switched to High played the cemetery at 21 FPS instead of 38, had not finished after eight
+	/// minutes, and leaving the area threw the work away. Behind the loading screen it took 40 seconds, once.
+	/// </summary>
+	public static bool FinerBakesWaitForLoading => Engine_Platform.IsMobileOs;
+
 	/// <summary>Whether a level's background bake during play includes ground AO.</summary>
 	public static bool InGameBakesAo => true;
 

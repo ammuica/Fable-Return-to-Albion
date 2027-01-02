@@ -72,6 +72,8 @@ public sealed class AndroidGraphicsPresetTests
         AssertThat(values[Refii.Lighting.Engine_LeanModern.Key]).IsEqual("true");
         AssertThat(values["entity_draw_distance_scale"]).IsEqual("1.5");
         AssertThat(GraphicsPresets.Summary(GraphicsPresets.Ultra, Phone)).Contains("100 m");
+        // A phone bakes this behind the loading screen, and the finest quality takes minutes there.
+        AssertThat(values["baked_lighting_quality"]).IsEqual("high");
         GraphicsPresets.Apply(GraphicsPresets.UltraLow, values, Phone);
         AssertThat(values[Refii.Entities.Engine_CharacterLevers.FarSinglePassKey]).IsEqual("15");
         AssertThat(values["placed_light_shadows"]).IsEqual("false");

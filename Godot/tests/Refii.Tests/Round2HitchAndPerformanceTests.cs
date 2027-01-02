@@ -169,6 +169,17 @@ public sealed class Round2HitchAndPerformanceTests
             hasFallbackAo: false)).IsFalse();
     }
 
+    /// <summary>A phone plays on with the coarser lighting until the next loading screen; a PC refines it at once.</summary>
+    [TestCase]
+    public void LevelShadowPrebuild_LeavesBakeForNextLoad_OnlyWithCoarserLightingAndNoLoadingScreen()
+    {
+        AssertThat(Engine_LevelShadowPrebuild.LeavesBakeForNextLoad(true, loadCoverActive: false, hasFallbacks: true)).IsTrue();
+        AssertThat(Engine_LevelShadowPrebuild.LeavesBakeForNextLoad(true, loadCoverActive: true, hasFallbacks: true)).IsFalse();
+        AssertThat(Engine_LevelShadowPrebuild.LeavesBakeForNextLoad(true, loadCoverActive: false, hasFallbacks: false)).IsFalse();
+        AssertThat(Engine_LevelShadowPrebuild.LeavesBakeForNextLoad(false, loadCoverActive: false, hasFallbacks: true)).IsFalse();
+        AssertThat(Engine_BakePolicy.FinerBakesWaitForLoading).IsEqual(Refii.Core.Engine_Platform.IsMobileOs);
+    }
+
     [TestCase]
     public void HudWorldSprites_AndEntityMeshExit_Policies()
     {

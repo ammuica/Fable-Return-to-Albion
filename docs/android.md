@@ -323,6 +323,8 @@ only if confirmed.
     resumes at the next Play.
   - **While playing** (`while_playing`): an area's lamp shadows bake in the background the first time
     it is entered. Ground AO is left to the sweep.
+    After a switch to a preset with finer baked lighting, each area gets it behind its next loading
+    screen (about 30 to 60 seconds longer, once) and never in the middle of play.
   - **Off** (`false`): no bake; baked files on the phone are ignored.
 - **FPS counter** shows the frame rate in the top left corner, and
   **Vibration** sets the rumble's strength or turns it off (`vibration_strength`, 50% by default).
